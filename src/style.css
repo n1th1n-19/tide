@@ -47,6 +47,15 @@
     filter: brightness(0) invert(1);
     opacity: 0.13;
   }
+  .paper {
+    @apply m-auto w-[min(28rem,calc(100vw-2rem))] bg-[#efe2c0] p-6 text-xl leading-relaxed text-[#2b2118] backdrop:bg-black/55;
+  }
+  .paper textarea {
+    @apply mt-3 block w-full resize-none border-b-2 border-[#2b2118]/50 bg-transparent leading-relaxed outline-none focus-visible:border-[#2b2118];
+  }
+  .ink {
+    @apply border-[#2b2118]/60 bg-transparent text-base text-[#2b2118] hover:border-[#2b2118] focus-visible:outline-[#2b2118];
+  }
   /* The things themselves are painted on the canvas. These are for hands. */
   .find {
     @apply pointer-events-auto absolute top-0 left-0 cursor-grab touch-none rounded-full select-none active:cursor-grabbing focus-visible:outline-3 focus-visible:outline-foam;

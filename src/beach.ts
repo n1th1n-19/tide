@@ -1,9 +1,10 @@
 import { Birds, type Print } from './birds';
-import { KINDS, readFind, sizeOf, washUp, type Find } from './finds';
+import { KINDS, LETTER, readFind, sizeOf, washUp, type Find } from './finds';
 import { clamp, ease, mix } from './math';
 import { phaseAt } from './moon';
-import type { Lying, Point, Renderer, Touch } from './renderer';
+import type { Lying, Point, Renderer, Scene, Touch } from './renderer';
 import { bigIsOver, delay, edge, PERIOD, reachOf, rest, restingLevel, type Shore } from './shore';
+import type { Parcel } from './pack';
 import type { Sound } from './sound';
 import { Weather } from './weather';
 
@@ -36,6 +37,16 @@ const AFLOAT = 0.04;
 export class Beach {
   onFind = (_: Find) => {};
   onChange = () => {};
+  /** Something rang, by hand or by a wave. */
+  onRing = (_: Find, _power: number) => {};
+  onLetter = (_note: string) => {};
+  /** While a tune plays, the waves pass without a sound. */
+  hush = false;
+  /** Keep the size of the picture as it is, for a film. */
+  steady = false;
+  /** This is somebody else's beach, so leave the visitor's own one as it is saved. */
+  guest = false;
+  private last?: Scene;
   readonly weather = new Weather();
   readonly birds: Birds;
   /** Where the visitor has put the tide, from 0, far out, to 1. */
@@ -117,13 +128,14 @@ export class Beach {
     try {
       const { finds, tide } = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { finds?: unknown; tide?: unknown };
       if (!Array.isArray(finds)) return;
-      return { finds: finds.map(readFind).filter((f) => f !== undefined).slice(0, 9), tide: typeof tide === 'number' ? clamp(tide) : 0.35 };
+      return { finds: finds.map(readFind).filter((f) => f !== undefined).slice(0, 14), tide: typeof tide === 'number' ? clamp(tide) : 0.35 };
     } catch {
       return undefined;
     }
   }
 
   private save() {
+    if (this.guest) return this.onChange();
     try {
       localStorage.setItem(KEY, JSON.stringify({ finds: this.finds, tide: this.wanted }));
     } catch {
@@ -151,7 +163,7 @@ export class Beach {
 
   /** The sea leaves something where its waves reach. */
   private bring(across?: number, came = this.time) {
-    if (this.finds.length >= this.room) return;
+    if (this.guest || this.finds.length >= this.room) return;
     const { wide, shore } = this;
     const side = 0.09 / wide;
     // Of a few places, take the one with the most room around it.
@@ -171,6 +183,7 @@ export class Beach {
 
   private ring(item: Item, power = 1) {
     this.sound.ring(item.find, power);
+    this.onRing(item.find, power);
     item.rock = 1;
   }
 
@@ -192,6 +205,72 @@ export class Beach {
   putBack(finds: readonly Find[]) {
     for (const find of finds) if (this.finds.length < this.room) this.lay(find, -9);
     this.save();
+  }
+
+  /** What somebody would see if this were sent to them. */
+  get parcel(): Parcel {
+    return { finds: this.finds.map((find) => ({ ...find })), tide: this.wanted, sky: this.weather.kind };
+  }
+
+  private replace(finds: readonly Find[], tide: number) {
+    for (const item of this.items) this.giveBack(item);
+    this.wanted = tide;
+    this.moon.value = String(Math.round(tide * 100));
+    for (const find of finds) this.lay({ ...find, y: Math.max(this.bottom, find.y) }, -9);
+  }
+
+  /** Look at somebody else's beach. */
+  visit({ finds, tide }: Parcel) {
+    this.guest = true;
+    this.replace(finds, tide);
+    this.onChange();
+  }
+
+  /** Go on with this one, or go back to one's own. */
+  settle(keep: boolean) {
+    this.guest = false;
+    if (keep) return this.save();
+    const own = this.remembered();
+    this.replace(own?.finds ?? [], own?.tide ?? 0.35);
+    this.onChange();
+  }
+
+  /** A bottle comes in with a letter. */
+  deliver(note: string) {
+    if (this.finds.some((find) => find.note === note)) return;
+    const x = 0.42;
+    this.lay({ kind: LETTER, seed: 3, turn: 0.9, voice: 0, x, y: Math.max(this.bottom + 0.03, restingLevel(this.wanted) - 0.09), note }, this.time + 1.2);
+    this.save();
+  }
+
+  /** A bottle goes out with one. */
+  launch() {
+    const item = this.lay({ kind: LETTER, seed: 3, turn: 0.3, voice: 1, x: 0.5, y: restingLevel(this.tide) + 0.04, note: '-' }, -9);
+    this.sound.ring(item.find);
+    this.splash = { x: item.find.x * this.wide, y: item.find.y, power: 1 };
+    this.giveBack(item);
+  }
+
+  /** Ring for a tune, and rock the thing that did it if it is still here. */
+  echo(find: Find, power: number) {
+    this.sound.ring(find, power);
+    const item = this.items.find((i) => i.went === undefined && i.find.kind === find.kind && Math.abs(i.find.seed - find.seed) < 0.002);
+    this.splash = { x: (item?.find ?? find).x * this.wide, y: (item?.find ?? find).y, power: 0.5 };
+    if (item) item.rock = 1;
+  }
+
+  /** A large picture of this moment. */
+  picture(): Promise<Blob> {
+    const { canvas } = this;
+    const { width, height } = canvas;
+    const larger = 2560 / Math.max(width, height);
+    [canvas.width, canvas.height] = [Math.round(width * larger), Math.round(height * larger)];
+    this.renderer.draw({ ...this.last!, turns: 0, dt: 0, prints: [], draw: undefined });
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be made'))), 'image/jpeg', 0.93);
+      [canvas.width, canvas.height] = [width, height];
+      this.renderer.draw({ ...this.last!, turns: 0, dt: 0, prints: [], draw: undefined });
+    });
   }
 
   sendWave() {
@@ -252,8 +331,10 @@ export class Beach {
       this.moveTo(item, to);
     });
     const drop = () => {
+      const held = !!grip;
       grip = undefined;
       if (moved) this.putDown(item);
+      else if (find.note && held) this.onLetter(find.note);
       moved = false;
       this.sound.wake(); // some phones allow sound only when the finger lifts
     };
@@ -267,8 +348,10 @@ export class Beach {
         this.save();
       } else if (e.key === 'Enter' || e.key === ' ') {
         this.sound.wake();
-        if (!e.repeat) this.ring(item);
+        if (e.repeat) return;
+        this.ring(item);
         this.onFind(find);
+        if (find.note) this.onLetter(find.note);
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         this.giveBack(item);
         this.save();
@@ -333,8 +416,9 @@ export class Beach {
     const { canvas } = this;
     const [width, height] = [canvas.clientWidth || 1, canvas.clientHeight || 1];
     const scale = Math.min(1.5, devicePixelRatio) * this.detail;
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
+    // Even numbers, because films need them.
+    canvas.width = Math.max(2, Math.round((width * scale) / 2) * 2);
+    canvas.height = Math.max(2, Math.round((height * scale) / 2) * 2);
     if (width === this.width && height === this.height) return;
     [this.width, this.height] = [width, height];
     this.bottom = 84 / height;
@@ -412,11 +496,11 @@ export class Beach {
     const wet = y > water + (item.wet ? -0.004 : 0.004);
     const floats = KINDS[find.kind].floats && y > water + AFLOAT;
     if (floats && !item.held && shore.phase > delay(x) / PERIOD && item.rung !== this.wave) {
-      if (item.rung !== undefined) this.ring(item, 0.55);
+      if (item.rung !== undefined && !this.hush) this.ring(item, 0.55);
       item.rung = this.wave;
     }
     // The water reaches it, and it rings.
-    if (wet && !item.wet && !floats && !item.held && item.went === undefined && came > 3) {
+    if (wet && !item.wet && !floats && !this.hush && !item.held && item.went === undefined && came > 3) {
       this.ring(item, clamp(0.45 + (y - rest(shore, x * this.wide)) * -4, 0.45, 1));
       this.splash = { x: x * this.wide, y, power: 0.55 };
     }
@@ -469,13 +553,14 @@ export class Beach {
     this.owed -= turns;
     const touch = hand && { from: this.was ?? hand, to: hand };
     const inWater = !!hand && hand.y > edge(shore, hand.x);
-    this.renderer.draw({
+    this.last = {
       shore, dt, turns,
       stir: touch && { ...touch, press: this.press },
       draw: touch && this.pressed ? { ...touch, press: 1 } : undefined,
       fish: this.swim(turns / 60), splash: this.splash, finds: [...finds, ...flock.lying], sky, prints: [...flock.prints, ...this.prints],
       moon: { x: MOON.across * this.wide, y: mix(MOON.low, MOON.high, this.wanted), size: this.moonSize, phase: this.phase },
-    });
+    };
+    this.renderer.draw(this.last);
     sound.level('sea', 0.5 + 0.25 * sky.wind);
     sound.level('rain', sky.rain * 0.55);
     sound.level('wind', sky.wind * 0.42);
@@ -490,7 +575,7 @@ export class Beach {
 
     // Draw fewer dots when pictures come slowly.
     this.slow = mix(this.slow, dt, 0.06);
-    if (this.slow > 0.03 && this.detail > 0.4) {
+    if (this.slow > 0.03 && this.detail > 0.4 && !this.steady) {
       this.detail *= 0.8;
       this.slow = 0.016;
       this.fit();

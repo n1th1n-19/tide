@@ -35,14 +35,33 @@
             <p class="mt-3">
               Recordings, all CC0 on Freesound, by noisymichael, PasekaM, fleurescence, Foxfire-, sgossner, michorvath, DreStortion, RoofDog, richwise, Wigglesworth, _stubb, Froke Tello, mikala_oidua, TRP, Sojan, SamsterBirdies, LudwigMueller, PhonosUPF, Luc Henrion, MirkoMeter84, brunoboselli, LilMati and Travesia_Sonora.
             </p>
-            <p class="mt-3">Your beach stays in this browser. <a class="font-bold underline focus-visible:outline-3" href="https://github.com/n1th1n-19/tide">Tide is open source</a>.</p>
+            <p class="mt-3">Your beach stays in this browser. A link you send holds everything itself, so nothing is stored anywhere else, and anyone who has the link can open it. <a class="font-bold underline focus-visible:outline-3" href="https://github.com/n1th1n-19/tide">Tide is open source</a>.</p>
           </div>
         </details>
       </div>
       <div class="pointer-events-none absolute bottom-[max(0.9rem,env(safe-area-inset-bottom))] left-[max(1rem,3vw,env(safe-area-inset-left))] flex gap-2 *:pointer-events-auto">
         <button id="wave" type="button" class="action main">Send a wave</button>
         <button type="button" class="action" popovertarget="more">More</button>
+        <button id="stop" type="button" class="action" hidden>Stop</button>
       </div>
+      <div id="guest" hidden class="absolute bottom-[calc(max(0.9rem,env(safe-area-inset-bottom))+3.4rem)] left-[max(1rem,3vw,env(safe-area-inset-left))] flex gap-2">
+        <button id="keep" type="button" class="action main">Keep this beach</button>
+        <button id="home" type="button" class="action">Back to mine</button>
+      </div>
+      <dialog id="letter" aria-label="A letter" class="paper">
+        <p id="words" class="whitespace-pre-wrap break-words"></p>
+        <form method="dialog" class="mt-5"><button class="action ink">Roll it up again</button></form>
+      </dialog>
+      <dialog id="writing" aria-labelledby="ask" class="paper">
+        <form id="pen" method="dialog">
+          <label id="ask" for="note" class="font-bold">Write something. The link will hold it, and it washes up on the beach of whoever opens it.</label>
+          <textarea id="note" rows="6" maxlength="280" required></textarea>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <button value="send" class="action ink">Throw it in the sea</button>
+            <button value="no" formnovalidate class="action ink">Not now</button>
+          </div>
+        </form>
+      </dialog>
       <div id="more" popover aria-label="More" class="sheet">
         <fieldset>
           <legend>Weather</legend>
@@ -52,6 +71,15 @@
         <div class="flex flex-wrap gap-2">
           <button id="shelf" type="button" class="action">Collection</button>
           <button id="clear" type="button" class="action">Clear the beach</button>
+        </div>
+        <h2 class="mt-4">Keep and send</h2>
+        <div class="flex flex-wrap gap-2">
+          <button id="send" type="button" class="action">Send this beach</button>
+          <button id="write" type="button" class="action">Message in a bottle</button>
+          <button id="record" type="button" class="action">Record a tune</button>
+          <button id="play" type="button" class="action">Play your tune</button>
+          <button id="picture" type="button" class="action">Save a picture</button>
+          <button id="film" type="button" class="action">Film 15 seconds</button>
         </div>
       </div>
       <dialog id="collection" aria-labelledby="collected" class="album">

@@ -20,6 +20,7 @@ function voiceOf({ kind, voice, seed }: Find) {
 export class Sound {
   private at?: AudioContext;
   private out?: GainNode;
+  private last?: AudioNode;
   private readonly clips = new Map<string, Promise<AudioBuffer>>();
   private readonly loops = new Map<Loop, { gain: GainNode; source: AudioBufferSourceNode }>();
   private readonly asked = new Set<Loop>();
@@ -51,9 +52,18 @@ export class Sound {
     // Open air: no room around the sound, only a faint far answer.
     const limit = new DynamicsCompressorNode(at, { threshold: -12, ratio: 6 });
     this.out.connect(limit).connect(at.destination);
+    this.last = limit;
     const back = new DelayNode(at, { delayTime: 0.31 });
     this.out.connect(back).connect(new BiquadFilterNode(at, { type: 'lowpass', frequency: 1800 })).connect(new GainNode(at, { gain: 0.09 })).connect(limit);
     for (const name of ['sea', 'water', 'sand'] as const) void this.run(name);
+  }
+
+  /** Everything that is heard, for a film. */
+  get stream(): MediaStream {
+    this.wake();
+    const to = new MediaStreamAudioDestinationNode(this.at!);
+    this.last!.connect(to);
+    return to.stream;
   }
 
   rest(yes: boolean) {

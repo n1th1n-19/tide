@@ -13,6 +13,9 @@ A beach at night. Things wash up, and the waves ring whatever they reach.
 - **Change the weather.** Rain, wind, or a storm with distant thunder.
 - **Stir the water.** It glows, as some seas do when tiny living things are touched.
 - **Draw in the sand.** The sea smooths it away.
+- **Send it.** A link holds your whole beach, with its tide, its weather and a tune you recorded. It works without a server.
+- **Put a message in a bottle.** It washes up on the beach of whoever opens the link.
+- **Keep it.** Save a large picture, or film 15 seconds with the sound.
 
 Every sound is a recording of something real, and they are all in the public domain. See [the list](src/recordings/LICENSE.md).
 
@@ -44,6 +47,9 @@ pnpm dev
 | `src/weather.ts` | Rain, wind and lightning |
 | `src/birds.ts` | The oystercatchers |
 | `src/collection.ts` | What you have found so far |
+| `src/tune.ts` | Records a tune and plays it back |
+| `src/pack.ts` | Packs a beach or a letter into a link, and checks what comes out of one |
+| `src/keep.ts` | Sends links, and saves pictures and films |
 | `src/moon.ts` | Tonight's moon |
 | `src/sound.ts` | Plays the recordings |
 

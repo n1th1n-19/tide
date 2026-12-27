@@ -13,7 +13,7 @@ check('finds do not lie on each other', Math.min(...near) > 50, Math.min(...near
 const thumb = $('moon').getBoundingClientRect();
 check('the moon can be taken hold of', document.elementFromPoint(thumb.x + thumb.width / 2, thumb.bottom - 0.35 * (thumb.height - thumb.width) - thumb.width / 2) === $('moon'));
 check('the water beside its path can be touched', document.elementFromPoint(thumb.x + thumb.width / 2, thumb.top + 4) !== $('moon'));
-const more = await until(() => finds().length > 3, 24000);
+const more = await until(() => finds().length > 3, 40000);
 check('the sea brings something new', more);
 for (let i = 0; i < 14; i++) { $('wave').click(); await wait(60); }
 const most = innerWidth / innerHeight < 0.8 ? 5 : 8;

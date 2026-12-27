@@ -31,7 +31,11 @@ export const KINDS: readonly Kind[] = [
   { name: 'Sand dollar', sounds: 'It chimes.', half: 0.056, plain: ['chime'], volume: 0.3, often: 1, about: 'A flat sea urchin. The flower on its back is where it breathed.' },
   { name: 'Ammonite', sounds: 'It rings for a long time.', half: 0.064, plain: ['triangle'], volume: 0.34, often: 0.8, about: 'It has been stone since the time of the dinosaurs.' },
   { name: 'Oyster with a pearl', sounds: 'It drips.', half: 0.062, plain: ['drop0', 'drop1'], volume: 0.6, often: 0.6, about: 'Very few wild oysters have one.' },
+  { name: 'Letter in a bottle', sounds: 'It hums.', half: 0.085, tuned: { name: 'bottle', hits: [56], notes: [48, 53] }, volume: 0.5, often: 0, about: 'Somebody sent you this.' },
 ];
+export const LETTER = 12;
+/** Letters in one letter. */
+const WORDS = 280;
 
 export interface Find {
   kind: number;
@@ -44,6 +48,8 @@ export interface Find {
   x: number;
   /** Up the page, from 0 to 1. */
   y: number;
+  /** What somebody wrote, if it is a letter. */
+  note?: string;
 }
 
 /** How many sounds a kind has to choose from. */
@@ -67,10 +73,11 @@ export function sizeOf({ kind, voice }: Find): number {
 /** Read a find that was saved earlier, or nothing if it is damaged. */
 export function readFind(from: unknown): Find | undefined {
   if (typeof from !== 'object' || from === null) return;
-  const { kind, seed, turn, voice, x, y } = from as Record<keyof Find, unknown>;
+  const { kind, seed, turn, voice, x, y, note } = from as Record<keyof Find, unknown>;
   const within = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && v >= lo && v <= hi;
   const place = (v: unknown, count: number): v is number => within(v, 0, count - 1) && Number.isInteger(v);
   if (!place(kind, KINDS.length) || !place(voice, voices(KINDS[kind]))) return;
   if (!within(seed, 0, 40) || !within(turn, -7, 7) || !within(x, 0, 1) || !within(y, 0, 1)) return;
-  return { kind, seed, turn, voice, x, y };
+  if (kind !== LETTER) return { kind, seed, turn, voice, x, y };
+  return typeof note === 'string' && note && note.length <= WORDS ? { kind, seed, turn, voice, x, y, note } : undefined;
 }

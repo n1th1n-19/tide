@@ -25,7 +25,7 @@ export class Collection {
   /** Keep the first of each kind. Returns true if this is one. */
   add(find: Find): boolean {
     if (this.found.has(find.kind)) return false;
-    this.found.set(find.kind, { ...find });
+    this.found.set(find.kind, { ...find, note: find.note && '-' });
     try {
       localStorage.setItem(KEY, JSON.stringify([...this.found.values()]));
     } catch {
@@ -45,7 +45,7 @@ export class Collection {
         const title = document.createElement('strong');
         title.textContent = find ? name : 'Not found yet';
         const text = document.createElement('span');
-        text.textContent = find ? about : often <= 1 ? 'Very few wash up.' : 'It will come.';
+        text.textContent = find ? about : !often ? 'Only a friend can send you one.' : often <= 1 ? 'Very few wash up.' : 'It will come.';
         if (!find) item.dataset.missing = '';
         item.append(picture, title, text);
         return item;
