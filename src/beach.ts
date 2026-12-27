@@ -1,0 +1,418 @@
+import { KINDS, readFind, sizeOf, washUp, type Find } from './finds';
+import { clamp, ease, mix } from './math';
+import { phaseAt } from './moon';
+import type { Lying, Point, Renderer, Touch } from './renderer';
+import { bigIsOver, delay, edge, PERIOD, reachOf, rest, restingLevel, type Shore } from './shore';
+import type { Sound } from './sound';
+
+const KEY = 'tide-beach';
+/** The moon rides between these heights. */
+const MOON = { low: 0.58, high: 0.82, size: 0.052, across: 0.72 };
+
+interface Item {
+  find: Find;
+  button: HTMLButtonElement;
+  look: WebGLTexture;
+  /** When it came out of the sea, or went back, in seconds of this beach. */
+  came: number;
+  went?: number;
+  wet: boolean;
+  held: boolean;
+  lift: number;
+  rock: number;
+}
+
+/** The shore, the sea and everything on it. */
+export class Beach {
+  onFind = (_: Find) => {};
+  onChange = () => {};
+  /** Where the visitor has put the tide, from 0, far out, to 1. */
+  private wanted = 0.35;
+  private tide = 0.35;
+  private items: Item[] = [];
+  private time = 0;
+  private bigFrom = -1;
+  private wave = 0;
+  private hand?: Point;
+  private was?: Point;
+  private pressed = false;
+  private press = 0;
+  private drawn = 0;
+  private splash?: { x: number; y: number; power: number };
+  private fish = { x: 0.4, y: 0.7, way: 0 };
+  private owed = 0;
+  private width = 1;
+  private height = 1;
+  private detail = 1;
+  private slow = 0.016;
+  /** Finds stay above the row of buttons. */
+  private bottom = 0.1;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly layer: HTMLElement;
+  private readonly moon: HTMLInputElement;
+  private readonly renderer: Renderer;
+  private readonly sound: Sound;
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly phase = phaseAt();
+
+  constructor(canvas: HTMLCanvasElement, layer: HTMLElement, moon: HTMLInputElement, renderer: Renderer, sound: Sound) {
+    this.canvas = canvas;
+    this.layer = layer;
+    this.moon = moon;
+    this.renderer = renderer;
+    this.sound = sound;
+    this.fit();
+    const saved = this.remembered();
+    this.wanted = this.tide = saved?.tide ?? 0.35;
+    moon.value = String(Math.round(this.wanted * 100));
+    if (saved) for (const find of saved.finds) this.lay(find, -9);
+    else for (const across of [0.2, 0.47, 0.76]) this.bring(across, -9);
+    this.listen();
+    new ResizeObserver(() => this.fit()).observe(canvas);
+  }
+
+  get finds(): readonly Find[] {
+    return this.items.filter((item) => item.went === undefined).map((item) => item.find);
+  }
+  private get wide() {
+    return this.width / this.height;
+  }
+  /** Never too small for a finger. */
+  private get moonSize() {
+    return Math.max(MOON.size, 23 / this.height);
+  }
+  private get room() {
+    return this.wide < 0.8 ? 5 : 8;
+  }
+
+  private get shore(): Shore {
+    return {
+      level: restingLevel(this.tide), time: this.time, phase: this.time / PERIOD - this.wave, reach: reachOf(this.wave), before: reachOf(this.wave - 1),
+      big: this.bigFrom < 0 ? -1 : this.time - this.bigFrom, wide: this.wide,
+    };
+  }
+
+  // Keeping
+
+  private remembered(): { finds: Find[]; tide: number } | undefined {
+    try {
+      const { finds, tide } = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { finds?: unknown; tide?: unknown };
+      if (!Array.isArray(finds)) return;
+      return { finds: finds.map(readFind).filter((f) => f !== undefined).slice(0, 9), tide: typeof tide === 'number' ? clamp(tide) : 0.35 };
+    } catch {
+      return undefined;
+    }
+  }
+
+  private save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ finds: this.finds, tide: this.wanted }));
+    } catch {
+      // The beach lasts until the page closes.
+    }
+    this.onChange();
+  }
+
+  // Things from the sea
+
+  private lay(find: Find, came: number): Item {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'find';
+    button.setAttribute('aria-label', KINDS[find.kind].name);
+    const item: Item = { find, button, look: this.renderer.portrait(find.kind, find.seed, find.turn), came, wet: true, held: false, lift: 0, rock: 0 };
+    this.items.push(item);
+    this.layer.append(button);
+    this.handle(item);
+    return item;
+  }
+
+  /** The sea leaves something where its waves reach. */
+  private bring(across?: number, came = this.time) {
+    if (this.finds.length >= this.room) return;
+    const { wide, shore } = this;
+    const side = 0.09 / wide;
+    // Of a few places, take the one with the most room around it.
+    let [x, y, most] = [0.5, 0.2, -1];
+    for (let i = 0; i < 24 && most < 0.17; i++) {
+      const tx = across !== undefined && !i ? across : mix(side, 1 - side, Math.random());
+      const ty = Math.max(this.bottom + 0.02, rest({ ...shore, level: restingLevel(this.wanted) }, tx * wide) - mix(0.03, 0.1, Math.random()));
+      const room = Math.min(1, ...this.finds.map((f) => Math.hypot((f.x - tx) * wide, f.y - ty)));
+      if (room > most) [x, y, most] = [tx, ty, room];
+    }
+    // It arrives with the wave.
+    this.lay(washUp(x, y, this.items.at(-1)?.find.kind), came < 0 ? came : came + delay(x));
+    this.save();
+  }
+
+  private ring(item: Item, power = 1) {
+    this.sound.ring(item.find, power);
+    item.rock = 1;
+  }
+
+  private giveBack(item: Item) {
+    if (item.went !== undefined) return;
+    if (document.activeElement === item.button) this.canvas.focus({ preventScroll: true });
+    item.went = this.time;
+    item.button.remove();
+  }
+
+  /** Let the sea have everything. Returns what was there. */
+  clear(): Find[] {
+    const all = [...this.finds];
+    for (const item of this.items) this.giveBack(item);
+    this.save();
+    return all;
+  }
+
+  putBack(finds: readonly Find[]) {
+    for (const find of finds) if (this.finds.length < this.room) this.lay(find, -9);
+    this.save();
+  }
+
+  sendWave() {
+    this.bigFrom = this.time;
+    this.sound.wave(this.wave, 0.85);
+    this.bring(undefined, this.time);
+  }
+
+  private moveTo(item: Item, { x, y }: Point) {
+    const half = sizeOf(item.find);
+    item.find.x = clamp(x / this.wide, (half * 0.7) / this.wide, 1 - (half * 0.7) / this.wide);
+    item.find.y = clamp(y, this.bottom, 0.94);
+  }
+
+  /** Whatever is put down in deep water is gone. */
+  private putDown(item: Item) {
+    item.held = false;
+    const { x, y } = item.find;
+    if (y > rest(this.shore, x * this.wide) + 0.075) {
+      this.splash = { x: x * this.wide, y, power: 1 };
+      this.giveBack(item);
+    }
+    item.wet = y > edge(this.shore, x * this.wide);
+    this.save();
+  }
+
+  // Hands
+
+  private place(e: PointerEvent): Point {
+    const { left, top } = this.canvas.getBoundingClientRect();
+    return { x: (e.clientX - left) / this.height, y: 1 - (e.clientY - top) / this.height };
+  }
+
+  private handle(item: Item) {
+    const { button, find } = item;
+    let grip: Point | undefined;
+    let moved = false;
+    button.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      this.sound.wake();
+      button.setPointerCapture(e.pointerId);
+      const at = this.place(e);
+      grip = { x: find.x * this.wide - at.x, y: find.y - at.y };
+      moved = false;
+      this.ring(item);
+      this.onFind(find);
+    });
+    button.addEventListener('pointermove', (e) => {
+      if (!grip) return;
+      const at = this.place(e);
+      const to = { x: at.x + grip.x, y: at.y + grip.y };
+      if (!moved && Math.hypot(to.x - find.x * this.wide, to.y - find.y) < 6 / this.height) return;
+      moved = item.held = true;
+      this.moveTo(item, to);
+    });
+    const drop = () => {
+      grip = undefined;
+      if (moved) this.putDown(item);
+      moved = false;
+      this.sound.wake(); // some phones allow sound only when the finger lifts
+    };
+    button.addEventListener('pointerup', drop);
+    button.addEventListener('pointercancel', drop);
+    button.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+      if (step) {
+        this.moveTo(item, { x: find.x * this.wide + step[0] * 0.02, y: find.y + step[1] * 0.02 });
+        item.wet = true;
+        this.save();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        this.sound.wake();
+        if (!e.repeat) this.ring(item);
+        this.onFind(find);
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        this.giveBack(item);
+        this.save();
+      } else return;
+      e.preventDefault();
+    });
+  }
+
+  private listen() {
+    const { canvas } = this;
+    const reach = (at: Point, press: number) => {
+      const far = this.hand ? Math.hypot(at.x - this.hand.x, at.y - this.hand.y) : 0;
+      this.was ??= this.hand ?? at;
+      this.hand = at;
+      this.press = Math.max(this.press, press * Math.min(1, 0.15 + far * 26));
+      if (this.pressed) this.drawn = Math.min(1, this.drawn + far * 9);
+    };
+    const leave = () => {
+      this.pressed = false;
+      this.hand = this.was = undefined;
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      this.sound.wake();
+      canvas.setPointerCapture(e.pointerId);
+      this.hand = this.was = undefined;
+      this.pressed = true;
+      reach(this.place(e), 1);
+      this.press = 1;
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (this.pressed || e.pointerType === 'mouse') reach(this.place(e), this.pressed ? 1 : 0.55);
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      this.sound.wake();
+      if (e.pointerType === 'mouse') this.pressed = false;
+      else leave();
+    });
+    canvas.addEventListener('pointercancel', leave);
+    canvas.addEventListener('pointerleave', leave);
+    canvas.addEventListener('blur', leave);
+    canvas.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+      if (!step || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      this.sound.wake();
+      const from = this.hand ?? { x: this.wide / 2, y: 0.55 };
+      this.pressed = true;
+      reach({ x: clamp(from.x + step[0] * 0.025, 0, this.wide), y: clamp(from.y + step[1] * 0.025) }, 1);
+    });
+    canvas.addEventListener('keyup', () => (this.pressed = false));
+    this.moon.addEventListener('input', () => {
+      this.sound.wake();
+      this.wanted = Number(this.moon.value) / 100;
+    });
+    this.moon.addEventListener('change', () => this.save());
+  }
+
+  // Drawing
+
+  private fit() {
+    const { canvas } = this;
+    const [width, height] = [canvas.clientWidth || 1, canvas.clientHeight || 1];
+    const scale = Math.min(1.5, devicePixelRatio) * this.detail;
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    if (width === this.width && height === this.height) return;
+    [this.width, this.height] = [width, height];
+    this.bottom = 84 / height;
+    this.renderer.fit(this.wide);
+    const { style } = this.moon;
+    const size = 2 * this.moonSize * height;
+    style.setProperty('--moon', `${size}px`);
+    style.left = `${MOON.across * width - size / 2}px`;
+    style.top = `${(1 - MOON.high) * height - size / 2}px`;
+    style.height = `${(MOON.high - MOON.low) * height + size}px`;
+  }
+
+  private swim(dt: number): Touch {
+    const { fish, time, wide } = this;
+    const from = { x: fish.x, y: fish.y };
+    const [low, high] = [restingLevel(this.tide) + 0.14, 0.88];
+    fish.way += (Math.sin(time * 0.7) * 1.3 + Math.sin(time * 1.9) * 0.9) * dt;
+    if (fish.x < 0.1 || fish.x > wide - 0.1 || fish.y < low || fish.y > high) fish.way += Math.sin(Math.atan2((low + high) / 2 - fish.y, wide / 2 - fish.x) - fish.way) * dt * 4;
+    fish.x += Math.cos(fish.way) * dt * 0.11;
+    fish.y += Math.sin(fish.way) * dt * 0.11;
+    return { from, to: { x: fish.x, y: fish.y }, press: 0.3 + 0.3 * Math.sin(time * 0.9) };
+  }
+
+  private lying(item: Item, shore: Shore, dt: number): Lying | undefined {
+    const { find, button } = item;
+    const { x, y } = find;
+    const came = this.time - item.came;
+    if (came < 0) {
+      button.hidden = true;
+      return;
+    }
+    button.hidden = false;
+    const water = edge(shore, x * this.wide);
+    const wet = y > water + (item.wet ? -0.004 : 0.004);
+    // The water reaches it, and it rings.
+    if (wet && !item.wet && !item.held && item.went === undefined && came > 3) {
+      this.ring(item, clamp(0.45 + (y - rest(shore, x * this.wide)) * -4, 0.45, 1));
+      this.splash = { x: x * this.wide, y, power: 0.55 };
+    }
+    item.wet = wet;
+    const arriving = 1 - ease(0, 2.6, came);
+    const leaving = item.went === undefined ? 0 : ease(0, 2.4, this.time - item.went);
+    item.lift += ((item.held ? 1 : 0) - item.lift) * Math.min(1, dt * 14);
+    item.rock *= Math.exp(-dt * 4.5);
+    const half = sizeOf(find) * clamp(620 / this.height, 0.75, 1.15);
+    const at = y + arriving * 0.16 + leaving * 0.16;
+    const px = Math.max(44, half * 1.7 * this.height);
+    button.style.width = button.style.height = `${px}px`;
+    button.style.translate = `${x * this.width - px / 2}px ${(1 - at) * this.height - px / 2}px`;
+    return {
+      look: item.look, x: x * this.wide, y: at, half: half * (1 + item.lift * 0.12), lift: item.lift,
+      rock: arriving * 1.8 + leaving * 1.3 + (this.calm.matches ? 0 : Math.sin(this.time * 32) * item.rock * 0.11),
+      under: (1 - item.lift) * clamp((at - water) * 16), seen: (1 - leaving) * ease(0, 0.5, came),
+    };
+  }
+
+  frame(dt: number) {
+    const { sound } = this;
+    const pace = this.calm.matches ? 0.45 : 1;
+    this.time += dt * pace;
+    this.tide += (this.wanted - this.tide) * Math.min(1, dt * 1.1);
+    const wave = Math.floor(this.time / PERIOD);
+    if (wave !== this.wave) {
+      this.wave = wave;
+      sound.wave(wave, reachOf(wave) * 4.6);
+      if (wave % 2) this.bring();
+    }
+    if (this.bigFrom >= 0 && bigIsOver(this.time - this.bigFrom)) this.bigFrom = -1;
+    const { shore } = this;
+
+    const finds = this.items.map((item) => this.lying(item, shore, dt)).filter((f) => f !== undefined);
+    this.items = this.items.filter((item) => {
+      const over = item.went !== undefined && this.time - item.went > 2.4;
+      if (over) this.renderer.forget(item.look);
+      return !over;
+    });
+
+    this.owed = Math.min(5, this.owed + dt * 60 * pace);
+    const turns = Math.floor(this.owed);
+    this.owed -= turns;
+    const { hand } = this;
+    const touch = hand && { from: this.was ?? hand, to: hand };
+    const inWater = !!hand && hand.y > edge(shore, hand.x);
+    this.renderer.draw({
+      shore, dt, turns,
+      stir: touch && { ...touch, press: this.press },
+      draw: touch && this.pressed ? { ...touch, press: 1 } : undefined,
+      fish: this.swim(turns / 60), splash: this.splash, finds,
+      moon: { x: MOON.across * this.wide, y: mix(MOON.low, MOON.high, this.wanted), size: this.moonSize, phase: this.phase },
+    });
+    sound.level('sea', 0.5);
+    sound.level('water', inWater ? this.press * 1.1 : 0, 0.85 + this.press * 0.3);
+    sound.level('sand', !inWater ? this.drawn * 0.9 : 0, 0.9 + this.drawn * 0.25);
+    if (turns) {
+      this.was = hand;
+      this.splash = undefined;
+      this.press *= Math.exp(-turns / 7);
+    }
+    this.drawn *= Math.exp(-dt * 9);
+
+    // Draw fewer dots when pictures come slowly.
+    this.slow = mix(this.slow, dt, 0.06);
+    if (this.slow > 0.03 && this.detail > 0.4) {
+      this.detail *= 0.8;
+      this.slow = 0.016;
+      this.fit();
+    }
+  }
+}

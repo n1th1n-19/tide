@@ -1,0 +1,26 @@
+await until(() => finds().length);
+check('a first visit finds three things on the beach', performance.now() > 6900 || finds().length === 3, finds().length);
+check('it says what to do', $('hint').textContent.includes('Tap a shell'));
+const small = [...document.querySelectorAll('button, summary, #moon')].filter((el) => { const b = el.getBoundingClientRect(); return b.width < 43.5 || b.height < 43.5; });
+check('everything is large enough to tap', !small.length, small.map((el) => el.id || el.className).join());
+const boxes = [...document.querySelectorAll('header, #mute, summary, #wave, #clear, #moon')].map((el) => [el.id || el.tagName, el.getBoundingClientRect()]);
+const over = boxes.flatMap(([a, p], i) => boxes.slice(i + 1).filter(([, q]) => p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1).map(([b]) => `${a} and ${b}`));
+check('nothing lies over anything else', !over.length, over.join());
+check('nothing sticks out of the page', document.documentElement.scrollWidth <= innerWidth && boxes.every(([, b]) => b.left >= 0 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5));
+check('finds lie inside the page', finds().map(middle).every(({ x, y }) => x > 20 && x < innerWidth - 20 && y < innerHeight - 60));
+const spread = finds().map(middle), near = spread.flatMap((a, i) => spread.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y)));
+check('finds do not lie on each other', Math.min(...near) > 50, Math.min(...near).toFixed());
+const thumb = $('moon').getBoundingClientRect();
+check('the moon can be taken hold of', document.elementFromPoint(thumb.x + thumb.width / 2, thumb.bottom - 0.35 * (thumb.height - thumb.width) - thumb.width / 2) === $('moon'));
+check('the water beside its path can be touched', document.elementFromPoint(thumb.x + thumb.width / 2, thumb.top + 4) !== $('moon'));
+const more = await until(() => finds().length > 3, 24000);
+check('the sea brings something new', more);
+for (let i = 0; i < 14; i++) { $('wave').click(); await wait(60); }
+const most = innerWidth / innerHeight < 0.8 ? 5 : 8;
+check('it never brings too many', finds().length === most, finds().length);
+await wait(5000);
+check('new finds are shown', finds().every((f) => !f.hidden));
+document.querySelector('summary').click(); await wait(50);
+const about = document.querySelector('details > div').getBoundingClientRect();
+check('About fits on the page', about.left >= 0 && about.right <= innerWidth && about.bottom <= innerHeight, about.bottom);
+check('About names the moon', /moon|crescent|quarter/.test($('phase').textContent), $('phase').textContent);

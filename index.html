@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Tide: a night beach that the waves play</title>
+    <meta name="theme-color" content="#04151f" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+  </head>
+  <body class="h-dvh overflow-hidden bg-deep font-sans text-[17px] text-foam">
+    <main class="relative size-full overflow-hidden">
+      <canvas
+        id="sea"
+        tabindex="0"
+        role="application"
+        aria-label="A beach at night, with the sea above and the sand below. Move with the arrow keys to stir the glowing water or draw in the sand."
+        class="absolute inset-0 size-full cursor-crosshair touch-none select-none focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-foam"
+      ></canvas>
+      <div id="finds" role="group" aria-label="Things on the beach. Enter rings one, the arrow keys move it, and Delete gives it back to the sea." class="pointer-events-none absolute inset-0"></div>
+      <input id="moon" type="range" min="0" max="100" value="35" aria-label="The moon, which moves the tide. Higher brings the water in." aria-orientation="vertical" />
+      <header class="[text-shadow:0_0_.5em_var(--color-deep),0_0_.2em_var(--color-deep)] pointer-events-none absolute top-[max(0.75rem,2vw,env(safe-area-inset-top))] left-[max(1rem,3vw,env(safe-area-inset-left))] max-w-[min(23rem,54%)]">
+        <h1 class="font-sign text-[clamp(2.3rem,5.5vw,3.8rem)] leading-none">Tide</h1>
+        <p id="hint" role="status" class="mt-2 leading-snug font-medium text-pretty"></p>
+      </header>
+      <div class="absolute top-[max(0.25rem,1.4vw,env(safe-area-inset-top))] right-[max(0.5rem,2vw,env(safe-area-inset-right))] flex flex-col items-end">
+        <button id="mute" type="button" aria-pressed="true" class="plain">Sound on</button>
+        <details class="text-right">
+          <summary class="plain flex list-none items-center justify-end">About</summary>
+          <div class="absolute right-0 z-10 max-h-[calc(100dvh-7rem)] w-[min(21rem,88vw)] overflow-y-auto bg-deep p-4 text-left leading-snug font-medium">
+            <p>Stir the water and it glows, as some seas do when tiny living things are touched. Draw in the sand, and the next wave smooths it. Drag the moon up or down to move the tide. Tonight it is a <span id="phase"></span>.</p>
+            <p class="mt-3">Everything you hear was recorded from something real: shells, stones, wood, glass, two blown conches, and the sea at Priory Bay on the Isle of Wight.</p>
+            <p class="mt-3">
+              Recordings, all CC0 on Freesound, by noisymichael, PasekaM, fleurescence, Foxfire-, sgossner, michorvath, DreStortion, RoofDog, richwise, Wigglesworth and _stubb.
+            </p>
+            <p class="mt-3">Your beach stays in this browser. <a class="font-bold underline focus-visible:outline-3" href="https://github.com/n1th1n-19/tide">Tide is open source</a>.</p>
+          </div>
+        </details>
+      </div>
+      <div class="pointer-events-none absolute bottom-[max(0.9rem,env(safe-area-inset-bottom))] left-[max(1rem,3vw,env(safe-area-inset-left))] flex gap-2 *:pointer-events-auto">
+        <button id="wave" type="button" class="action main">Send a wave</button>
+        <button id="clear" type="button" class="action">Clear the beach</button>
+      </div>
+      <noscript><p class="absolute bottom-20 left-4">Tide needs JavaScript to move the water.</p></noscript>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

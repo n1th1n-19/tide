@@ -1,0 +1,4 @@
+Tide uses these fonts, under the SIL Open Font License 1.1 (https://openfontlicense.org):
+
+Berkshire Swash, Copyright 2012 Astigmatic
+Alegreya Sans, Copyright 2013 The Alegreya Sans Project Authors

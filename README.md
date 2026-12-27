@@ -1,0 +1,47 @@
+# Tide
+
+A beach at night. Things wash up, and the waves ring whatever they reach.
+
+**[tide.daystack.space](https://tide.daystack.space)**
+
+![Shells, driftwood and sea glass at the edge of a glowing sea, under the moon](public/share.jpg)
+
+- **Let the waves play.** Shells, stones, driftwood and sea glass each have their own voice. A wave rings them from left to right as it runs up the sand.
+- **Arrange them.** Drag things to where you want them to sound. Near the water they ring with every wave, and higher up only with the big ones. Drop one in the sea to give it back.
+- **Move the moon.** Drag it up and the tide comes in. It has tonight's real phase.
+- **Stir the water.** It glows, as some seas do when tiny living things are touched.
+- **Draw in the sand.** The sea smooths it away.
+
+Every sound is a recording of something real, and they are all in the public domain. See [the list](src/recordings/LICENSE.md).
+
+There are no accounts. Your beach stays in your browser.
+
+## Run it
+
+You need Node 22 or later and pnpm.
+
+```
+pnpm install
+pnpm dev
+```
+
+`pnpm build` checks the types and builds the site into `dist`. `pnpm test` tests that build in a real browser, using [agent-browser](https://github.com/vercel-labs/agent-browser). If your computer has a graphics chip, `GPU=1 pnpm test` is much faster.
+
+## How it works
+
+| File | What it does |
+|---|---|
+| `src/beach.ts` | Hands, keyboard, waves, and everything lying on the sand |
+| `src/shore.ts` | Where the edge of the water is, for the sound and for the picture |
+| `src/finds.ts` | The things that wash up, and what each one sounds like |
+| `src/find.frag.glsl` | Draws the things, with no 3D models or images |
+| `src/water.frag.glsl` | Moves the water and its light |
+| `src/sand.frag.glsl` | Remembers what is drawn in the sand, and where it is wet |
+| `src/beach.frag.glsl` | Draws the whole picture |
+| `src/renderer.ts` | Runs the shaders |
+| `src/moon.ts` | Tonight's moon |
+| `src/sound.ts` | Plays the recordings |
+
+## Licence
+
+[MIT](LICENSE) for the code, CC0 for the recordings. The fonts have [their own licences](public/third-party.txt). To help, see [CONTRIBUTING.md](CONTRIBUTING.md).

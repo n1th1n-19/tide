@@ -1,0 +1,79 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-deep: #04151f;
+  --color-foam: #e4f5f3;
+  --color-glow: #5fe3e0;
+  --font-sans: 'Alegreya Sans', Candara, sans-serif;
+  --font-sign: 'Berkshire Swash', Georgia, serif;
+}
+
+@layer base {
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@layer components {
+  .action {
+    @apply min-h-11 shrink-0 cursor-pointer rounded-full border-[1.5px] border-foam/50 bg-deep/70 px-5 font-bold whitespace-nowrap hover:border-foam disabled:cursor-default disabled:opacity-50 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-foam;
+  }
+  .main {
+    @apply border-foam bg-foam text-deep hover:bg-white;
+  }
+  .plain {
+    @apply min-h-11 cursor-pointer px-2 font-bold hover:underline focus-visible:outline-3 focus-visible:outline-foam;
+  }
+  /* The things themselves are painted on the canvas. These are for hands. */
+  .find {
+    @apply pointer-events-auto absolute top-0 left-0 cursor-grab touch-none rounded-full select-none active:cursor-grabbing focus-visible:outline-3 focus-visible:outline-foam;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* The moon is painted too. This slider lies over it. */
+#moon {
+  position: absolute;
+  width: var(--moon);
+  margin: 0;
+  appearance: none;
+  background: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  touch-action: none;
+  pointer-events: none;
+  outline: none;
+}
+#moon::-webkit-slider-runnable-track {
+  width: var(--moon);
+  background: none;
+}
+#moon::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--moon);
+  height: var(--moon);
+  border-radius: 50%;
+  cursor: ns-resize;
+  pointer-events: auto;
+}
+#moon::-moz-range-track {
+  background: none;
+}
+#moon::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--moon);
+  height: var(--moon);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: ns-resize;
+  pointer-events: auto;
+}
+#moon:focus-visible::-webkit-slider-thumb {
+  outline: 3px solid var(--color-foam);
+  outline-offset: 5px;
+}
+#moon:focus-visible::-moz-range-thumb {
+  outline: 3px solid var(--color-foam);
+  outline-offset: 5px;
+}
