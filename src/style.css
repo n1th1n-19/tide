@@ -24,6 +24,29 @@
   .plain {
     @apply min-h-11 cursor-pointer px-2 font-bold hover:underline focus-visible:outline-3 focus-visible:outline-foam;
   }
+  .sheet {
+    @apply fixed inset-auto bottom-[calc(max(0.9rem,env(safe-area-inset-bottom))+3.5rem)] left-[max(1rem,3vw,env(safe-area-inset-left))] m-0 max-h-[calc(100dvh-6rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl bg-deep p-4 text-foam;
+  }
+  .sheet legend,
+  .sheet h2 {
+    @apply mb-2 font-bold;
+  }
+  .choice {
+    @apply flex items-center px-4 has-checked:border-foam has-checked:bg-foam has-checked:text-deep has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-foam;
+  }
+  .album {
+    @apply m-auto max-h-[calc(100dvh-2rem)] w-[min(52rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl bg-deep px-5 text-foam backdrop:bg-black/55;
+  }
+  .album li {
+    @apply flex flex-col leading-snug;
+  }
+  .album canvas {
+    @apply mb-1 aspect-square w-full;
+  }
+  .album li[data-missing] canvas {
+    filter: brightness(0) invert(1);
+    opacity: 0.13;
+  }
   /* The things themselves are painted on the canvas. These are for hands. */
   .find {
     @apply pointer-events-auto absolute top-0 left-0 cursor-grab touch-none rounded-full select-none active:cursor-grabbing focus-visible:outline-3 focus-visible:outline-foam;

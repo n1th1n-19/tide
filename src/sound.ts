@@ -2,7 +2,9 @@ import { KINDS, type Find } from './finds';
 
 const FILES = import.meta.glob<string>('./recordings/*.mp3', { eager: true, query: '?url', import: 'default' });
 /** Where a loop turns, in seconds. The files run a little past each end, because MP3 adds silence there. */
-const TURN = { sea: 9.5, water: 9, sand: 9 };
+const TURN = { sea: 9.5, water: 9, sand: 9, rain: 9.5, wind: 9.5 };
+/** Fetched only when they are needed. */
+const LATER = /(rain|wind|thunder\d|call\d)\.mp3$/;
 type Loop = keyof typeof TURN;
 
 /** The recording of a find, and how much faster or slower to play it. */
@@ -20,6 +22,7 @@ export class Sound {
   private out?: GainNode;
   private readonly clips = new Map<string, Promise<AudioBuffer>>();
   private readonly loops = new Map<Loop, { gain: GainNode; source: AudioBufferSourceNode }>();
+  private readonly asked = new Set<Loop>();
   private quiet = false;
 
   get muted() {
@@ -35,7 +38,7 @@ export class Sound {
 
   /** Fetch everything before the first touch, so that the first find answers at once. */
   async prepare() {
-    await Promise.allSettled(Object.keys(FILES).map((file) => this.clip(file.slice(13, -4))));
+    await Promise.allSettled(Object.keys(FILES).filter((file) => !LATER.test(file)).map((file) => this.clip(file.slice(13, -4))));
   }
 
   wake() {
@@ -68,8 +71,10 @@ export class Sound {
   }
 
   private async run(name: Loop) {
+    if (this.asked.has(name)) return;
+    this.asked.add(name);
     const buffer = await this.clip(name).catch(() => undefined);
-    if (!buffer) return;
+    if (!buffer) return void this.asked.delete(name);
     const gain = new GainNode(this.at!, { gain: 0 });
     const source = new AudioBufferSourceNode(this.at!, { buffer, loop: true, loopStart: 0.15, loopEnd: 0.15 + TURN[name] });
     source.connect(gain).connect(this.out!);
@@ -80,16 +85,19 @@ export class Sound {
   /** How loud a loop is, and how fast it turns. */
   level(name: Loop, volume: number, speed = 1) {
     const loop = this.loops.get(name);
-    if (!loop) return;
+    if (!loop) {
+      if (this.at && volume > 0.01) void this.run(name);
+      return;
+    }
     loop.gain.gain.setTargetAtTime(volume, this.at!.currentTime, 0.09);
     loop.source.playbackRate.setTargetAtTime(speed, this.at!.currentTime, 0.12);
   }
 
-  private async play(name: string, volume: number, { rate = 1, pan = 0 } = {}) {
+  private async play(name: string, volume: number, { rate = 1, pan = 0, late = 0.8 } = {}) {
     if (!this.at) return;
     const asked = this.at.currentTime;
     const buffer = await this.clip(name).catch(() => undefined);
-    if (!buffer || this.at.currentTime - asked > 0.8) return; // too late to answer the touch
+    if (!buffer || this.at.currentTime - asked > late) return; // too late to answer the touch
     const source = new AudioBufferSourceNode(this.at, { buffer, playbackRate: rate });
     source.connect(new GainNode(this.at, { gain: volume })).connect(new StereoPannerNode(this.at, { pan })).connect(this.out!);
     source.start();
@@ -98,6 +106,15 @@ export class Sound {
   ring(find: Find, power = 1) {
     const { name, rate } = voiceOf(find);
     void this.play(name, KINDS[find.kind].volume * power, { rate, pan: find.x * 1.4 - 0.7 });
+  }
+
+  thunder(loud: number) {
+    void this.play(`thunder${Math.floor(Math.random() * 3)}`, loud * 0.8, { rate: 0.9 + Math.random() * 0.15, pan: Math.random() - 0.5, late: 9 });
+  }
+
+  /** An oystercatcher calls. */
+  call(across: number) {
+    void this.play(`call${Math.floor(Math.random() * 3)}`, 0.16, { rate: 0.95 + Math.random() * 0.1, pan: across * 1.4 - 0.7, late: 3 });
   }
 
   /** One wave runs up the sand. */

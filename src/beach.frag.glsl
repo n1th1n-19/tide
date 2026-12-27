@@ -2,6 +2,7 @@
 uniform sampler2D water, sand;
 uniform vec2 size;
 uniform vec3 moon; // where it lies in the water, and how large
+uniform float rain, wind, flash; // the weather, each from 0 to 1
 uniform float full; // how much of it is lit: 0 is a new moon, .5 a full one
 out vec4 colour;
 
@@ -29,14 +30,19 @@ void main() {
   vec4 s = texture(water, u), m = texture(sand, u);
   float line = edge(p.x) + .007 * (noise(p * vec2(16., 3.) + time * .2) - .5), d = p.y - line, sea = smoothstep(-.002, .003, d), deep = smoothstep(0., .55, d);
   float bright = .45 + .55 * (.5 - .5 * cos(full * 6.2831853));
+  bright *= 1. - .55 * rain;
 
   // The water's surface
   vec2 e = vec2(.004, 0);
   float w = swell(p);
   vec2 stir = vec2(texture(water, u + vec2(px.x, 0)).r - texture(water, u - vec2(px.x, 0)).r, texture(water, u + vec2(0, px.y)).r - texture(water, u - vec2(0, px.y)).r);
-  vec2 g = vec2(swell(p + e) - w, swell(p + e.yx) - w) * 2.6 * (.3 + .7 * deep) + stir * 1.9;
+  vec2 g = vec2(swell(p + e) - w, swell(p + e.yx) - w) * 2.6 * (.3 + .7 * deep) * (1. + .9 * wind) + stir * 1.9;
   vec3 n = normalize(vec3(-g * 2.2, 1.));
   vec3 col = mix(vec3(.012, .115, .14), vec3(.004, .022, .055), deep) + vec3(.02, .075, .09) * (n.y * .9 + w * .6);
+
+  // Wind breaks the tops of the waves far out.
+  float crest = noise(vec2(p.x * 5. + time * .5, p.y * 21. - time * 1.1)), torn = fbm(p * vec2(30., 70.) + vec2(-time * .9, 0));
+  col += vec3(.34, .50, .54) * wind * smoothstep(.70, .88, crest) * smoothstep(.42, .62, torn) * smoothstep(.08, .3, d) * .55;
 
   // Moonlight lies in pieces between the moon and the shore.
   float beam = exp(-pow((p.x - moon.x) * mix(4.2, 2.6, u.y), 2.) * 2.) * smoothstep(.0, .5, d + .1) * smoothstep(-.02, .10, moon.y - p.y + .1);
@@ -47,7 +53,7 @@ void main() {
   col += (vec3(.75, .9, 1.) * glints * .62 + vec3(.05, .12, .16) * .6) * beam * bright;
   vec2 bent = (p - moon.xy + vec2(clamp(g.x, -.25, .25) * .045 + .0045 * (noise(vec2(p.y * 46., time * .9)) - .5), clamp(g.y, -.25, .25) * .025)) / moon.z;
   float disc = smoothstep(1.02, .96, length(bent));
-  col = mix(col, face(bent * .985) * 1.02 + col * .35, disc);
+  col = mix(col, face(bent * .985) * mix(1.02, .42, rain) + col * .35, disc);
   col += vec3(.16, .25, .28) * exp(-max(0., length(bent) - 1.) * 1.7) * (1. - disc) * bright * .55;
 
   // Living light
@@ -64,6 +70,8 @@ void main() {
   float slope = dot(cut - heap * 1.2, vec2(.64, .77));
   vec3 dry = mix(vec3(.135, .122, .132), vec3(.215, .195, .195), fbm(p * 5.)) * (.76 + .34 * dune * (1. - m.r) + .22 * (grain - .5) + .20 * (fine - .5));
   dry *= (.55 + .45 * bright) * (1. - .42 * m.r) * clamp(1. + slope * 1.9, .3, 2.2);
+  // dry sand blowing along the beach
+  dry += vec3(.16, .15, .15) * wind * (1. - rain) * smoothstep(.55, .8, noise(vec2(p.x * 3.5 - time * 2.4, p.y * 46. + sin(p.x * 5. - time) * 1.4))) * (.5 + .5 * noise(vec2(p.x * 40. - time * 26., p.y * 160.)));
   float wet = m.g;
   vec3 floor_ = mix(dry, dry * vec3(.40, .50, .58) + vec3(.012, .040, .052) * (.4 + .8 * dune), wet);
   floor_ += vec3(0, .5, .6) * sparks(p, 110., .95) * wet * .5;
@@ -81,6 +89,13 @@ void main() {
   float foam = smoothstep(.010, 0., abs(d - .003)) * (.55 + .6 * lace) + web * (smoothstep(0., .008, d) * smoothstep(.085, .01, d) * .6 + smoothstep(.028, 0., abs(d - .125 - .03 * noise(p * 4. + time * .1))) * smoothstep(.35, .6, lace) * .5);
   col = mix(col, vec3(.62, .84, .88) * (.55 + .45 * bright), clamp(foam, 0., 1.) * .74);
   col += vec3(0, .45, .55) * foam * .30;
+
+  // Rain seen from above: a fleck of light where each drop lands
+  vec2 cell = floor(p * 62.), spot = (cell + .2 + .6 * vec2(hash(cell + 5.), hash(cell + 8.))) / 62.;
+  float beat = time * 7. + hash(cell) * 9., drop = step(1. - rain * .10, hash(cell + floor(beat) * .173)) * (1. - fract(beat));
+  col += vec3(.42, .56, .62) * drop * smoothstep(.0022, .0006, distance(p, spot)) * .8;
+  // Lightning lights everything from above.
+  col = col * (1. + flash * 1.5) + vec3(.10, .13, .19) * flash;
 
   col *= 1. - .35 * pow(length(u - .5) * 1.15, 2.5);
   colour = vec4(pow(max(col, 0.), vec3(.62)) + (grain - .5) * .012, 1);

@@ -18,9 +18,12 @@ vec4 pick(vec2 q, float blur) {
   return any(lessThan(u, vec2(0))) || any(greaterThan(u, vec2(1))) ? vec4(0) : textureLod(look, u, blur);
 }
 void main() {
-  vec2 q = mat2(cos(rock), sin(rock), -sin(rock), cos(rock)) * at * 1.35;
-  vec4 c = pick(q * (1. - place.w * .10), 0.);
-  float shade = pick(q + vec2(.10, .12) * (1. + place.w * 1.6), 3. + place.w).a * mix(.62, .4, place.w) * (1. - under);
+  mat2 turned = mat2(cos(rock), sin(rock), -sin(rock), cos(rock));
+  vec2 q = turned * at * 1.35;
+  // How many dots of the picture fall on one dot of the page decides which size of it to use.
+  float small = max(0., log2(float(textureSize(look, 0).x) * .5 * length(dFdx(q))) - .35);
+  vec4 c = pick(q * (1. - place.w * .10), small);
+  float shade = pick(q + turned * vec2(.10, .12) * (1. + place.w * 1.6), 3. + place.w).a * mix(.62, .4, place.w) * (1. - under);
   // Under water it is dim and blue.
   c.rgb = mix(c.rgb, c.a * (c.rgb * vec3(.28, .55, .62) + vec3(.0, .06, .08)), under);
   c *= 1. - .45 * under;

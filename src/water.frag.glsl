@@ -2,7 +2,7 @@
 uniform sampler2D was;
 uniform vec2 size;
 uniform vec4 hand, fish;
-uniform float press, swim;
+uniform float press, swim, rain;
 uniform vec3 drop; // where something splashes, and how much
 out vec4 next;
 
@@ -19,6 +19,11 @@ void main() {
   float s = exp(-pow(distance(p, drop.xy) / .02, 2.)) * drop.z;
   h -= k * .34 + f * .1 + s * .4;
   light += k * .34 + f * .075 + s * .5;
+  // Raindrops, each in its own place for one moment
+  vec2 cell = floor(p * 34.), spot = (cell + .2 + .6 * vec2(hash(cell + time), hash(cell + time + 3.))) / 34.;
+  float falls = step(1. - rain * .0022, hash(cell + fract(time * .37) * 71.)) * exp(-pow(distance(p, spot) / .0048, 2.));
+  h -= falls * .42;
+  light += falls * .22;
   float sea = smoothstep(-.012, .01, p.y - edge(p.x));
   h *= mix(.8, 1., sea);
   light *= mix(.88, 1., sea);

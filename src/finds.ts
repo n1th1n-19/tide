@@ -9,15 +9,28 @@ export interface Kind {
   /** Recordings without one. */
   plain?: readonly string[];
   volume: number;
+  /** How often the sea brings one. */
+  often: number;
+  /** What the collection says about it. */
+  about: string;
+  walks?: boolean;
+  floats?: boolean;
 }
 
 // The shader knows these by number, and so does a saved beach. Only ever add to the end.
 export const KINDS: readonly Kind[] = [
-  { name: 'Scallop shell', sounds: 'It shimmers.', half: 0.06, plain: ['shell0', 'shell1', 'shell2'], volume: 0.5 },
-  { name: 'Whelk', sounds: 'It sounds like a horn.', half: 0.072, tuned: { name: 'conch', hits: [58, 63], notes: [55, 57, 60, 62, 64] }, volume: 0.34 },
-  { name: 'Sea glass', sounds: 'It rings.', half: 0.05, tuned: { name: 'glass', hits: [81, 96], notes: [76, 79, 81, 84, 86, 88, 91, 93, 96] }, volume: 0.42 },
-  { name: 'Driftwood', sounds: 'It knocks.', half: 0.082, tuned: { name: 'wood', hits: [62, 70], notes: [55, 57, 60, 62, 64, 67, 69, 72] }, volume: 0.75 },
-  { name: 'Beach stone', sounds: 'It clacks.', half: 0.05, plain: ['stone0', 'stone1', 'stone2'], volume: 0.5 },
+  { name: 'Scallop shell', sounds: 'It shimmers.', half: 0.06, plain: ['shell0', 'shell1', 'shell2'], volume: 0.5, often: 10, about: 'Scallops swim by clapping their two halves together.' },
+  { name: 'Whelk', sounds: 'It sounds like a horn.', half: 0.072, tuned: { name: 'conch', hits: [58, 63], notes: [55, 57, 60, 62, 64] }, volume: 0.34, often: 8, about: 'A whelk adds to its house as it grows, always turning the same way.' },
+  { name: 'Sea glass', sounds: 'It rings.', half: 0.05, tuned: { name: 'glass', hits: [81, 96], notes: [76, 79, 81, 84, 86, 88, 91, 93, 96] }, volume: 0.42, often: 10, about: 'A broken bottle, after some thirty years of being rolled about.' },
+  { name: 'Driftwood', sounds: 'It knocks.', half: 0.082, tuned: { name: 'wood', hits: [62, 70], notes: [55, 57, 60, 62, 64, 67, 69, 72] }, volume: 0.75, often: 8, about: 'It may have floated for years before it came to rest here.' },
+  { name: 'Beach stone', sounds: 'It clacks.', half: 0.05, plain: ['stone0', 'stone1', 'stone2'], volume: 0.5, often: 9, about: 'Every white line was once a crack that filled with quartz.' },
+  { name: 'Crab', sounds: 'It clicks its claws, and it may borrow your shells.', half: 0.07, plain: ['claw0', 'claw1'], volume: 0.5, often: 4, about: 'It walks sideways because its knees bend that way.', walks: true },
+  { name: 'Bell buoy', sounds: 'It tolls. Let it float, and every wave will ring it.', half: 0.062, tuned: { name: 'bell', hits: [94], notes: [77, 79, 82, 84, 86] }, volume: 0.42, often: 3, about: 'Its bell needs nobody. The sea does the ringing.', floats: true },
+  { name: 'Starfish', sounds: 'It sings, thin and high.', half: 0.066, tuned: { name: 'cymbal', hits: [107], notes: [91, 93, 96, 98, 100, 103] }, volume: 0.16, often: 7, about: 'If it loses an arm, it grows a new one.' },
+  { name: 'Bottle', sounds: 'It hums.', half: 0.085, tuned: { name: 'bottle', hits: [56], notes: [50, 52, 55, 57, 60, 62] }, volume: 0.5, often: 5, about: 'The wind plays it the way you would, across the top.' },
+  { name: 'Sand dollar', sounds: 'It chimes.', half: 0.056, plain: ['chime'], volume: 0.3, often: 1, about: 'A flat sea urchin. The flower on its back is where it breathed.' },
+  { name: 'Ammonite', sounds: 'It rings for a long time.', half: 0.064, plain: ['triangle'], volume: 0.34, often: 0.8, about: 'It has been stone since the time of the dinosaurs.' },
+  { name: 'Oyster with a pearl', sounds: 'It drips.', half: 0.062, plain: ['drop0', 'drop1'], volume: 0.6, often: 0.6, about: 'Very few wild oysters have one.' },
 ];
 
 export interface Find {
@@ -36,11 +49,13 @@ export interface Find {
 /** How many sounds a kind has to choose from. */
 const voices = ({ tuned, plain }: Kind) => (tuned?.notes ?? plain!).length;
 
-/** Something new from the sea, not the same as what came last. */
-export function washUp(x: number, y: number, last?: number): Find {
-  const others = KINDS.map((_, i) => i).filter((i) => i !== last);
-  const kind = others[Math.floor(Math.random() * others.length)];
-  return { kind, seed: Math.random() * 40, turn: KINDS[kind].name === 'Driftwood' ? (Math.random() - 0.5) * 0.9 : Math.random() * Math.PI * 2, voice: Math.floor(Math.random() * voices(KINDS[kind])), x, y };
+/** Something new from the sea. Not the same as what came last, and only one crab and one buoy at a time. */
+export function washUp(x: number, y: number, lying: readonly Find[] = []): Find {
+  const others = KINDS.map((_, i) => i).filter((i) => i !== lying.at(-1)?.kind && !((KINDS[i].walks || KINDS[i].floats) && lying.some((f) => f.kind === i)));
+  let luck = Math.random() * others.reduce((sum, i) => sum + KINDS[i].often, 0);
+  const kind = others.find((i) => (luck -= KINDS[i].often) < 0) ?? 0;
+  const lies = KINDS[kind].name === 'Driftwood' || KINDS[kind].walks ? (Math.random() - 0.5) * 0.9 : Math.random() * Math.PI * 2;
+  return { kind, seed: Math.random() * 40, turn: lies, voice: Math.floor(Math.random() * voices(KINDS[kind])), x, y };
 }
 
 /** Large ones sound low and small ones high. */

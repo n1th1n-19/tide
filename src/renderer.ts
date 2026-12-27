@@ -1,10 +1,12 @@
 import beach from './beach.frag.glsl?raw';
+import type { Print } from './birds';
 import find from './find.frag.glsl?raw';
 import noise from './noise.glsl?raw';
 import sand from './sand.frag.glsl?raw';
 import { SHORE_GLSL, type Shore } from './shore';
 import thing from './thing.glsl?raw';
 import water from './water.frag.glsl?raw';
+import type { Sky } from './weather';
 
 const HEAD = '#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n';
 const COVER = `${HEAD}void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0, 1); }`;
@@ -48,6 +50,9 @@ export interface Scene {
   splash?: { x: number; y: number; power: number };
   moon: { x: number; y: number; size: number; phase: number };
   finds: readonly Lying[];
+  sky: Readonly<Sky>;
+  /** Footprints made since the last picture. Eight at most. */
+  prints: readonly Print[];
 }
 
 class Program {
@@ -85,6 +90,12 @@ class Program {
     else if (v.length === 2) gl.uniform2f(at, v[0], v[1]);
     else if (v.length === 3) gl.uniform3f(at, v[0], v[1], v[2]);
     else gl.uniform4f(at, v[0], v[1], v[2], v[3]);
+    return this;
+  }
+
+  /** Up to eight places, and how large each is. */
+  places8(name: string, prints: readonly Print[]) {
+    this.gl.uniform3fv(this.place(`${name}[0]`), Array.from({ length: 8 }, (_, i) => prints[i]).flatMap((p) => (p ? [p.x, p.y, p.size] : [0, 0, 0])));
     return this;
   }
 
@@ -177,10 +188,10 @@ export class Renderer {
   }
 
   /** Paint a thing from the sea once, to be laid on the beach many times. */
-  portrait(kind: number, seed: number, turn: number): WebGLTexture {
+  portrait(kind: number, seed: number, turn: number, pose = 0): WebGLTexture {
     const { gl } = this;
     const { texture, frame } = this.texture(SPRITE, SPRITE, false);
-    this.programs.find.use().set('kind', kind).set('seed', seed).set('turn', turn).set('size', SPRITE, SPRITE);
+    this.programs.find.use().set('pose', pose).set('kind', kind).set('seed', seed).set('turn', turn).set('size', SPRITE, SPRITE);
     gl.viewport(0, 0, SPRITE, SPRITE);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -190,26 +201,52 @@ export class Renderer {
     return texture;
   }
 
+  /** The same, as a picture for the page. */
+  picture(kind: number, seed: number, turn: number, pose = 0): HTMLCanvasElement {
+    const { gl } = this;
+    const look = this.portrait(kind, seed, turn, pose);
+    const frame = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, look, 0);
+    const dots = new Uint8Array(SPRITE * SPRITE * 4);
+    gl.readPixels(0, 0, SPRITE, SPRITE, gl.RGBA, gl.UNSIGNED_BYTE, dots);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(frame);
+    this.forget(look);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = SPRITE;
+    const image = new ImageData(SPRITE, SPRITE);
+    for (let i = 0; i < dots.length; i += 4) {
+      // The first row here is the lowest, and the colours were multiplied by their alpha.
+      const to = (SPRITE - 1 - Math.floor(i / 4 / SPRITE)) * SPRITE * 4 + (i % (SPRITE * 4));
+      const alpha = dots[i + 3];
+      for (let c = 0; c < 3; c++) image.data[to + c] = alpha ? (dots[i + c] * 255) / alpha : 0;
+      image.data[to + 3] = alpha;
+    }
+    canvas.getContext('2d')!.putImageData(image, 0, 0);
+    return canvas;
+  }
+
   forget(look: WebGLTexture) {
     this.gl.deleteTexture(look);
   }
 
-  draw({ shore, dt, turns, stir = AWAY, draw = AWAY, fish, splash, moon, finds }: Scene) {
+  draw({ shore, dt, turns, stir = AWAY, draw = AWAY, fish, splash, moon, finds, sky, prints }: Scene) {
     const { gl, canvas, pairs } = this;
     if (!pairs) return;
     const line = ({ from, to }: Touch) => [from.x, from.y, to.x, to.y] as const;
     const water = this.programs.water.use().setAll(shore).set('hand', ...line(stir)).set('fish', ...line(fish)).set('swim', fish.press);
     for (let i = 0; i < turns; i++) {
       // A touch counts once, however many turns there are.
-      water.set('press', i ? 0 : stir.press).set('drop', splash?.x ?? -9, splash?.y ?? -9, i ? 0 : (splash?.power ?? 0));
+      water.set('press', i ? 0 : stir.press).set('rain', i ? 0 : sky.rain).set('drop', splash?.x ?? -9, splash?.y ?? -9, i ? 0 : (splash?.power ?? 0));
       this.step(pairs.water, water);
     }
-    this.step(pairs.sand, this.programs.sand.use().setAll(shore).set('hand', ...line(draw)).set('press', draw.press).set('dt', dt));
+    this.step(pairs.sand, this.programs.sand.use().setAll(shore).set('hand', ...line(draw)).set('press', draw.press).set('dt', dt).set('rain', sky.rain).places8('prints', prints));
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     this.programs.beach.use().setAll(shore).image('water', 0, pairs.water.now.texture).image('sand', 1, pairs.sand.now.texture)
-      .set('size', canvas.width, canvas.height).set('moon', moon.x, moon.y, moon.size).set('full', moon.phase);
+      .set('size', canvas.width, canvas.height).set('moon', moon.x, moon.y, moon.size).set('full', moon.phase).set('rain', sky.rain).set('wind', sky.wind).set('flash', sky.flash);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.enable(gl.BLEND);

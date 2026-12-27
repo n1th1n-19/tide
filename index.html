@@ -31,9 +31,9 @@
           <summary class="plain flex list-none items-center justify-end">About</summary>
           <div class="absolute right-0 z-10 max-h-[calc(100dvh-7rem)] w-[min(21rem,88vw)] overflow-y-auto bg-deep p-4 text-left leading-snug font-medium">
             <p>Stir the water and it glows, as some seas do when tiny living things are touched. Draw in the sand, and the next wave smooths it. Drag the moon up or down to move the tide. Tonight it is a <span id="phase"></span>.</p>
-            <p class="mt-3">Everything you hear was recorded from something real: shells, stones, wood, glass, two blown conches, and the sea at Priory Bay on the Isle of Wight.</p>
+            <p class="mt-3">Everything you hear was recorded from something real: shells, stones, wood, glass, a ship’s bell, two blown conches, oystercatchers, and the sea at Priory Bay on the Isle of Wight.</p>
             <p class="mt-3">
-              Recordings, all CC0 on Freesound, by noisymichael, PasekaM, fleurescence, Foxfire-, sgossner, michorvath, DreStortion, RoofDog, richwise, Wigglesworth and _stubb.
+              Recordings, all CC0 on Freesound, by noisymichael, PasekaM, fleurescence, Foxfire-, sgossner, michorvath, DreStortion, RoofDog, richwise, Wigglesworth, _stubb, Froke Tello, mikala_oidua, TRP, Sojan, SamsterBirdies, LudwigMueller, PhonosUPF, Luc Henrion, MirkoMeter84, brunoboselli, LilMati and Travesia_Sonora.
             </p>
             <p class="mt-3">Your beach stays in this browser. <a class="font-bold underline focus-visible:outline-3" href="https://github.com/n1th1n-19/tide">Tide is open source</a>.</p>
           </div>
@@ -41,8 +41,26 @@
       </div>
       <div class="pointer-events-none absolute bottom-[max(0.9rem,env(safe-area-inset-bottom))] left-[max(1rem,3vw,env(safe-area-inset-left))] flex gap-2 *:pointer-events-auto">
         <button id="wave" type="button" class="action main">Send a wave</button>
-        <button id="clear" type="button" class="action">Clear the beach</button>
+        <button type="button" class="action" popovertarget="more">More</button>
       </div>
+      <div id="more" popover aria-label="More" class="sheet">
+        <fieldset>
+          <legend>Weather</legend>
+          <div id="skies" class="flex flex-wrap gap-2"></div>
+        </fieldset>
+        <h2 class="mt-4">Beach</h2>
+        <div class="flex flex-wrap gap-2">
+          <button id="shelf" type="button" class="action">Collection</button>
+          <button id="clear" type="button" class="action">Clear the beach</button>
+        </div>
+      </div>
+      <dialog id="collection" aria-labelledby="collected" class="album">
+        <div class="sticky top-0 z-10 flex items-center justify-between gap-4 bg-deep py-3">
+          <h2 id="collected" class="font-sign text-3xl"></h2>
+          <form method="dialog"><button class="action">Close</button></form>
+        </div>
+        <ul id="album" class="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-4 gap-y-6 pb-6"></ul>
+      </dialog>
       <noscript><p class="absolute bottom-20 left-4">Tide needs JavaScript to move the water.</p></noscript>
     </main>
     <script type="module" src="/src/main.ts"></script>

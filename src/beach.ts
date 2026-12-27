@@ -1,9 +1,11 @@
+import { Birds, type Print } from './birds';
 import { KINDS, readFind, sizeOf, washUp, type Find } from './finds';
 import { clamp, ease, mix } from './math';
 import { phaseAt } from './moon';
 import type { Lying, Point, Renderer, Touch } from './renderer';
 import { bigIsOver, delay, edge, PERIOD, reachOf, rest, restingLevel, type Shore } from './shore';
 import type { Sound } from './sound';
+import { Weather } from './weather';
 
 const KEY = 'tide-beach';
 /** The moon rides between these heights. */
@@ -12,7 +14,8 @@ const MOON = { low: 0.58, high: 0.82, size: 0.052, across: 0.72 };
 interface Item {
   find: Find;
   button: HTMLButtonElement;
-  look: WebGLTexture;
+  /** A few pictures, if it moves its legs. */
+  looks: WebGLTexture[];
   /** When it came out of the sea, or went back, in seconds of this beach. */
   came: number;
   went?: number;
@@ -20,12 +23,21 @@ interface Item {
   held: boolean;
   lift: number;
   rock: number;
+  /** What a crab is up to. */
+  walk?: { to?: Point; rest: number; carries?: Item; stride: number; foot: number };
+  /** The last wave that rang it, if it floats. */
+  rung?: number;
 }
+
+/** How far down the page a floating thing has water under it, below the resting line. */
+const AFLOAT = 0.04;
 
 /** The shore, the sea and everything on it. */
 export class Beach {
   onFind = (_: Find) => {};
   onChange = () => {};
+  readonly weather = new Weather();
+  readonly birds: Birds;
   /** Where the visitor has put the tide, from 0, far out, to 1. */
   private wanted = 0.35;
   private tide = 0.35;
@@ -41,6 +53,7 @@ export class Beach {
   private splash?: { x: number; y: number; power: number };
   private fish = { x: 0.4, y: 0.7, way: 0 };
   private owed = 0;
+  private wind = 0;
   private width = 1;
   private height = 1;
   private detail = 1;
@@ -52,6 +65,7 @@ export class Beach {
   private readonly moon: HTMLInputElement;
   private readonly renderer: Renderer;
   private readonly sound: Sound;
+  private prints: Print[] = [];
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly phase = phaseAt();
 
@@ -61,6 +75,9 @@ export class Beach {
     this.moon = moon;
     this.renderer = renderer;
     this.sound = sound;
+    this.birds = new Birds(renderer);
+    this.birds.onCall = (across) => sound.call(across);
+    this.weather.onThunder = (loud) => sound.thunder(loud);
     this.fit();
     const saved = this.remembered();
     this.wanted = this.tide = saved?.tide ?? 0.35;
@@ -86,8 +103,10 @@ export class Beach {
   }
 
   private get shore(): Shore {
+    // Wind drives the waves further up the sand.
+    const push = 1 + 0.4 * this.wind;
     return {
-      level: restingLevel(this.tide), time: this.time, phase: this.time / PERIOD - this.wave, reach: reachOf(this.wave), before: reachOf(this.wave - 1),
+      level: restingLevel(this.tide), time: this.time, phase: this.time / PERIOD - this.wave, reach: reachOf(this.wave) * push, before: reachOf(this.wave - 1) * push,
       big: this.bigFrom < 0 ? -1 : this.time - this.bigFrom, wide: this.wide,
     };
   }
@@ -120,7 +139,10 @@ export class Beach {
     button.type = 'button';
     button.className = 'find';
     button.setAttribute('aria-label', KINDS[find.kind].name);
-    const item: Item = { find, button, look: this.renderer.portrait(find.kind, find.seed, find.turn), came, wet: true, held: false, lift: 0, rock: 0 };
+    const item: Item = { find, button, looks: [], came, wet: true, held: false, lift: 0, rock: 0 };
+    const { walks } = KINDS[find.kind];
+    if (walks) item.walk = { rest: 4, stride: 0, foot: 1 };
+    for (let i = 0; i < (walks ? 4 : 1); i++) item.looks.push(this.renderer.portrait(find.kind, find.seed, find.turn, i / 4));
     this.items.push(item);
     this.layer.append(button);
     this.handle(item);
@@ -140,8 +162,10 @@ export class Beach {
       const room = Math.min(1, ...this.finds.map((f) => Math.hypot((f.x - tx) * wide, f.y - ty)));
       if (room > most) [x, y, most] = [tx, ty, room];
     }
+    const find = washUp(x, y, this.finds);
+    if (KINDS[find.kind].floats) find.y = Math.min(0.8, rest(shore, x * wide) + 0.16);
     // It arrives with the wave.
-    this.lay(washUp(x, y, this.items.at(-1)?.find.kind), came < 0 ? came : came + delay(x));
+    this.lay(find, came < 0 ? came : came + delay(x));
     this.save();
   }
 
@@ -172,6 +196,7 @@ export class Beach {
 
   sendWave() {
     this.bigFrom = this.time;
+    this.birds.scare();
     this.sound.wave(this.wave, 0.85);
     this.bring(undefined, this.time);
   }
@@ -186,7 +211,9 @@ export class Beach {
   private putDown(item: Item) {
     item.held = false;
     const { x, y } = item.find;
-    if (y > rest(this.shore, x * this.wide) + 0.075) {
+    const { floats } = KINDS[item.find.kind];
+    if (floats) this.splash = { x: x * this.wide, y, power: 0.5 };
+    else if (y > rest(this.shore, x * this.wide) + 0.075) {
       this.splash = { x: x * this.wide, y, power: 1 };
       this.giveBack(item);
     }
@@ -210,6 +237,7 @@ export class Beach {
       this.sound.wake();
       button.setPointerCapture(e.pointerId);
       const at = this.place(e);
+      if (item.walk) item.walk.carries = item.walk.to = undefined;
       grip = { x: find.x * this.wide - at.x, y: find.y - at.y };
       moved = false;
       this.ring(item);
@@ -330,6 +358,47 @@ export class Beach {
     return { from, to: { x: fish.x, y: fish.y }, press: 0.3 + 0.3 * Math.sin(time * 0.9) };
   }
 
+  /** A crab wanders. Now and then it takes something with it. */
+  private wander(item: Item, shore: Shore, dt: number) {
+    const { find, walk } = item;
+    if (!walk || item.held || item.went !== undefined || this.time - item.came < 4) return;
+    const { wide } = this;
+    const at = { x: find.x * wide, y: find.y };
+    const keep = (to: Point): Point => ({ x: clamp(to.x, 0.1, wide - 0.1), y: clamp(to.y, this.bottom + 0.02, rest(shore, to.x) - 0.05) });
+    if (!walk.to) {
+      if ((walk.rest -= dt) > 0) return;
+      const near = this.items.filter((other) => other !== item && !other.held && other.went === undefined && !KINDS[other.find.kind].floats && !KINDS[other.find.kind].walks)
+        .find((other) => Math.hypot(other.find.x * wide - at.x, other.find.y - at.y) < 0.1);
+      if (near && Math.random() < 0.6) walk.carries = near;
+      const far = (Math.random() < 0.5 ? -1 : 1) * mix(0.12, 0.34, Math.random());
+      walk.to = keep({ x: at.x + (at.x + far < 0.1 || at.x + far > wide - 0.1 ? -far : far), y: at.y + mix(-0.05, 0.05, Math.random()) });
+    }
+    const [dx, dy] = [walk.to.x - at.x, walk.to.y - at.y];
+    const left = Math.hypot(dx, dy);
+    const { carries } = walk;
+    if (left < 0.006 || carries?.held || carries?.went !== undefined) {
+      if (carries && !carries.held) this.putDown(carries);
+      walk.to = walk.carries = undefined;
+      walk.rest = mix(3, 11, Math.random());
+      this.save();
+      return;
+    }
+    const step = Math.min(left, dt * (carries ? 0.045 : 0.075));
+    const move = { x: (dx / left) * step, y: (dy / left) * step };
+    find.x += move.x / wide;
+    find.y += move.y;
+    if (carries) {
+      carries.find.x += move.x / wide;
+      carries.find.y += move.y;
+    }
+    const before = Math.floor(walk.stride * 2);
+    walk.stride += step * 22;
+    if (Math.floor(walk.stride * 2) !== before) {
+      walk.foot *= -1;
+      this.prints.push({ x: at.x, y: at.y + walk.foot * 0.028, size: 0.0026 });
+    }
+  }
+
   private lying(item: Item, shore: Shore, dt: number): Lying | undefined {
     const { find, button } = item;
     const { x, y } = find;
@@ -341,8 +410,13 @@ export class Beach {
     button.hidden = false;
     const water = edge(shore, x * this.wide);
     const wet = y > water + (item.wet ? -0.004 : 0.004);
+    const floats = KINDS[find.kind].floats && y > water + AFLOAT;
+    if (floats && !item.held && shore.phase > delay(x) / PERIOD && item.rung !== this.wave) {
+      if (item.rung !== undefined) this.ring(item, 0.55);
+      item.rung = this.wave;
+    }
     // The water reaches it, and it rings.
-    if (wet && !item.wet && !item.held && item.went === undefined && came > 3) {
+    if (wet && !item.wet && !floats && !item.held && item.went === undefined && came > 3) {
       this.ring(item, clamp(0.45 + (y - rest(shore, x * this.wide)) * -4, 0.45, 1));
       this.splash = { x: x * this.wide, y, power: 0.55 };
     }
@@ -357,9 +431,9 @@ export class Beach {
     button.style.width = button.style.height = `${px}px`;
     button.style.translate = `${x * this.width - px / 2}px ${(1 - at) * this.height - px / 2}px`;
     return {
-      look: item.look, x: x * this.wide, y: at, half: half * (1 + item.lift * 0.12), lift: item.lift,
-      rock: arriving * 1.8 + leaving * 1.3 + (this.calm.matches ? 0 : Math.sin(this.time * 32) * item.rock * 0.11),
-      under: (1 - item.lift) * clamp((at - water) * 16), seen: (1 - leaving) * ease(0, 0.5, came),
+      look: item.looks[Math.floor((item.walk?.stride ?? 0) * 4) % item.looks.length], x: x * this.wide, y: at, half: half * (1 + item.lift * 0.12), lift: item.lift,
+      rock: (floats && !this.calm.matches ? 0.09 * Math.sin(this.time * 1.7 + x * 9) : 0) + arriving * 1.8 + leaving * 1.3 + (this.calm.matches ? 0 : Math.sin(this.time * 32) * item.rock * 0.11),
+      under: floats ? 0 : (1 - item.lift) * clamp((at - water) * 16), seen: (1 - leaving) * ease(0, 0.5, came),
     };
   }
 
@@ -367,6 +441,8 @@ export class Beach {
     const { sound } = this;
     const pace = this.calm.matches ? 0.45 : 1;
     this.time += dt * pace;
+    const sky = this.weather.frame(dt, this.calm.matches);
+    this.wind = sky.wind;
     this.tide += (this.wanted - this.tide) * Math.min(1, dt * 1.1);
     const wave = Math.floor(this.time / PERIOD);
     if (wave !== this.wave) {
@@ -377,27 +453,32 @@ export class Beach {
     if (this.bigFrom >= 0 && bigIsOver(this.time - this.bigFrom)) this.bigFrom = -1;
     const { shore } = this;
 
+    this.prints = [];
+    for (const item of this.items) this.wander(item, shore, dt);
+    const { hand } = this;
+    const flock = this.birds.frame(dt * pace, shore, hand);
     const finds = this.items.map((item) => this.lying(item, shore, dt)).filter((f) => f !== undefined);
     this.items = this.items.filter((item) => {
       const over = item.went !== undefined && this.time - item.went > 2.4;
-      if (over) this.renderer.forget(item.look);
+      if (over) item.looks.forEach((look) => this.renderer.forget(look));
       return !over;
     });
 
     this.owed = Math.min(5, this.owed + dt * 60 * pace);
     const turns = Math.floor(this.owed);
     this.owed -= turns;
-    const { hand } = this;
     const touch = hand && { from: this.was ?? hand, to: hand };
     const inWater = !!hand && hand.y > edge(shore, hand.x);
     this.renderer.draw({
       shore, dt, turns,
       stir: touch && { ...touch, press: this.press },
       draw: touch && this.pressed ? { ...touch, press: 1 } : undefined,
-      fish: this.swim(turns / 60), splash: this.splash, finds,
+      fish: this.swim(turns / 60), splash: this.splash, finds: [...finds, ...flock.lying], sky, prints: [...flock.prints, ...this.prints],
       moon: { x: MOON.across * this.wide, y: mix(MOON.low, MOON.high, this.wanted), size: this.moonSize, phase: this.phase },
     });
-    sound.level('sea', 0.5);
+    sound.level('sea', 0.5 + 0.25 * sky.wind);
+    sound.level('rain', sky.rain * 0.55);
+    sound.level('wind', sky.wind * 0.42);
     sound.level('water', inWater ? this.press * 1.1 : 0, 0.85 + this.press * 0.3);
     sound.level('sand', !inWater ? this.drawn * 0.9 : 0, 0.9 + this.drawn * 0.25);
     if (turns) {

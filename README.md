@@ -6,9 +6,11 @@ A beach at night. Things wash up, and the waves ring whatever they reach.
 
 ![Shells, driftwood and sea glass at the edge of a glowing sea, under the moon](public/share.jpg)
 
-- **Let the waves play.** Shells, stones, driftwood and sea glass each have their own voice. A wave rings them from left to right as it runs up the sand.
+- **Let the waves play.** Twelve kinds of things wash up, each with its own voice. Three of them are rare, and your collection remembers what you have found. A wave rings them from left to right as it runs up the sand.
 - **Arrange them.** Drag things to where you want them to sound. Near the water they ring with every wave, and higher up only with the big ones. Drop one in the sea to give it back.
 - **Move the moon.** Drag it up and the tide comes in. It has tonight's real phase.
+- **Meet the neighbours.** A crab wanders about and borrows your shells. A buoy tolls as it floats. Oystercatchers run from the waves and leave footprints.
+- **Change the weather.** Rain, wind, or a storm with distant thunder.
 - **Stir the water.** It glows, as some seas do when tiny living things are touched.
 - **Draw in the sand.** The sea smooths it away.
 
@@ -39,6 +41,9 @@ pnpm dev
 | `src/sand.frag.glsl` | Remembers what is drawn in the sand, and where it is wet |
 | `src/beach.frag.glsl` | Draws the whole picture |
 | `src/renderer.ts` | Runs the shaders |
+| `src/weather.ts` | Rain, wind and lightning |
+| `src/birds.ts` | The oystercatchers |
+| `src/collection.ts` | What you have found so far |
 | `src/moon.ts` | Tonight's moon |
 | `src/sound.ts` | Plays the recordings |
 

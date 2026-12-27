@@ -3,11 +3,13 @@ import '@fontsource/alegreya-sans/latin-500.css';
 import '@fontsource/alegreya-sans/latin-700.css';
 import './style.css';
 import { Beach } from './beach';
+import { Collection } from './collection';
 import { KINDS, type Find } from './finds';
 import { clamp } from './math';
 import { nameOf, phaseAt } from './moon';
 import { Renderer } from './renderer';
 import { Sound } from './sound';
+import { SKIES } from './weather';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const hint = $('hint');
@@ -18,7 +20,9 @@ const say = (text: string) => {
 function start() {
   const canvas = $<HTMLCanvasElement>('sea');
   const sound = new Sound();
-  const beach = new Beach(canvas, $('finds'), $<HTMLInputElement>('moon'), new Renderer(canvas), sound);
+  const renderer = new Renderer(canvas);
+  const beach = new Beach(canvas, $('finds'), $<HTMLInputElement>('moon'), renderer, sound);
+  const collection = new Collection(renderer);
   const [wave, clear, mute] = ['wave', 'clear', 'mute'].map((id) => $<HTMLButtonElement>(id));
   let taken: Find[] | undefined;
 
@@ -27,7 +31,30 @@ function start() {
     clear.disabled = !taken && !beach.finds.length;
   };
   beach.onChange = show;
-  beach.onFind = ({ kind }) => say(`${KINDS[kind].name}. ${KINDS[kind].sounds} Drag it where the waves will play it, or back into the sea.`);
+  beach.onFind = (find) => {
+    const { name, sounds, floats } = KINDS[find.kind];
+    const more = collection.add(find) ? 'It is new in your collection.' : floats ? '' : 'Drag it where the waves will play it, or back into the sea.';
+    say(`${name}. ${sounds} ${more}`.trim());
+  };
+  SKIES.forEach(({ name, says }, i) => {
+    const label = document.createElement('label');
+    label.className = 'action choice';
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'radio', name: 'sky', className: 'sr-only', checked: !i });
+    input.addEventListener('change', () => {
+      sound.wake();
+      beach.weather.kind = i;
+      say(says);
+    });
+    label.append(input, name);
+    $('skies').append(label);
+  });
+  $('shelf').addEventListener('click', () => {
+    $('collected').textContent = `${collection.count} of ${KINDS.length} found`;
+    collection.show($('album'));
+    $('more').hidePopover();
+    $<HTMLDialogElement>('collection').showModal();
+  });
   $('phase').textContent = nameOf(phaseAt()).toLowerCase();
 
   wave.addEventListener('click', () => {

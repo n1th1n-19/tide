@@ -38,14 +38,16 @@ return lines.join('\\n'); })(); job.then((r) => (window.answer = r), (e) => (win
 
 # Three to test, some that are damaged, and enough high up on the sand that the sea brings no more.
 beach='const find = (kind, x, more) => ({ kind, seed: 3, turn: 0, voice: 1, x, y: 0.28, ...more }); localStorage.setItem("tide-beach", JSON.stringify({ tide: 0.3, finds: [find(4, 0.2), find(9, 0.4), find(3, 0.5), find(0, 0.8), find(0, 0.6, { y: 7 }), find(1, 0.6, { voice: 99 }), null, 5, ...[0.1, 0.3, 0.45, 0.65, 0.9].map((x) => find(1, x, { y: 0.16 }))] }))'
+life='localStorage.setItem("tide-beach", JSON.stringify({ tide: 0.3, finds: [[5, 0.5, 0.25], [6, 0.3, 0.6], [7, 0.8, 0.25], ...[0.1, 0.3, 0.6, 0.7, 0.9].map((x) => [4, x, 0.16])].map(([kind, x, y]) => ({ kind, seed: 3, turn: 0, voice: 0, x, y })) }))'
 page beach 1000 700 beach.js "$beach" & jobs=($!)
 page water 1000 700 water.js "$beach" & jobs+=($!)
+page life 1000 700 life.js "$life" & jobs+=($!)
 page first 1000 700 first.js & jobs+=($!)
 page phone 360 740 first.js & jobs+=($!)
 page flat 740 360 first.js & jobs+=($!)
 wait "${jobs[@]}"
 failed=0
-for part in beach water first phone flat; do
+for part in beach water life first phone flat; do
   echo "== $part"
   cat "$out/$part"
   grep -q '^PASS' "$out/$part" && ! grep -q '^FAIL' "$out/$part" || failed=1
